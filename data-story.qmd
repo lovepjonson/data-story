@@ -1,0 +1,339 @@
+---
+title: "The Relationship Between Racial Inclusion and Overall Inclusion in US States"
+author: "Love Jonson"
+date: December 13, 2026
+format: pdf
+editor: visual
+bibliography: bibliography-data-story.bib
+execute:
+  echo: true
+  output: true
+  warning: false
+  message: false
+---
+
+# Introduction
+
+Though the city offers promise for relating across difference [@young2020justice], including through public spaces that offer opportunities to interact across social boundaries (Anderson 2011), proximity alone does not engender healthy relationships across racial lines [@mayorga]. In addition, the potential for misalignment between stated politics and actions has been established [@al2025we]. I am curious how this (mis)alignment between politics and interaction across race varies among regional cultures within the US.
+
+For example, despite its progressive reputation, Portland's renowned urban planning interventions are undergirded by a history of racism that prioritized investment in white residents' interests over the needs of people of color [@jonson2025history], resulting in the alienation of Black Portlanders by white beneficiaries of gentrification processes [@evans2025we]. Despite the stated progressive politics in Portland, Evans describes how white people engage in a practice she terms "white watching," which describes a culture of behavioral patterns in public space that make Black people feel excluded from their own neighborhoods. Breakdowns of civil inattention occur on the sidewalk and in public space when white people, upon passing a Black person or another person of color, either stare harshly or avoid their gaze entirely.
+
+One step in approaching these questions is to understand how racialized outcomes vary by geography. To do this quantitatively, I will draw on the Othering & Belonging Institute’s Inclusiveness Index, which assesses the level of inclusion various marginalized groups experience based on five domains. I will focus my analysis on the US dataset.
+
+In this analysis I will answer the following question: **Within the Othering & Belonging Institute’s Inclusiveness Index for 2025, how does progress on racial inclusion in US states compare to progress on inclusion overall?**
+
+To do this I use R [@R]. To explore and analyze this data I have used several packages: purrr [@purrr], openxlsx [@openxlsx], tidyverse [@tidyverse], httr [@httr], readr [@readr], dplyr [@dplyr], and stringer [@stringr]. My approach is guided by the methodologies in *Telling Stories with Data* [@tellingstories].
+
+# Data
+
+## About the data
+
+This dataset was created by Berkeley's Othering & Belonging Institute (OBI), which researches solutions to structural marginalization. Each year OBI publishes its Inclusiveness Index, which "examines the degree of inclusivity experienced by marginalized groups across the globe and within the United States" [@institute2026inclusiveness]. It ranks states and countries based on indicators across five domains, in addition to an overall ranking:
+
+- Race
+- Gender
+- LGBTQ+
+- Religion
+- Disability
+
+I will use the US dataset and I will compare state rankings on the Race domain to their overall ranking to understand whether there is a relationship between progress on racial inclusion and progress on overall inclusion.
+
+The composite index for the Race category includes four metrics [@indexresults]:
+
+- State legislator ratio: Ratio of percentage of state legislators who are people of color to percentage of people of color
+- Income ratio: Ratio of per capita income of people of color to that of non-Hispanic Whites
+- Incarceration ratio: Ratio of Black and Latino representation in incarceration
+- Hate crime rate: Race-based hate crimes per 100,000 state population
+
+A direct relationship between the Race index and the Overall index suggests proportional (or better) progress on racial inclusion compared to overall progress on inclusion, whereas an indirect relationship suggests progress on racial inclusion lags behind overall progress.
+
+Note that the terms “index,” “rank,” and “order” are used somewhat interchangeably in the dataset and website, so it is worth clarifying what the columns of interest refer to:
+
+- The columns “index_rank” and “race_rank” refer to what is described on the website as the composite score based on the individual indicators. 
+
+  - In the case of the Race domain, this means the composite score based on the four indicators listed.
+  - In the case of the Overall Inclusiveness Index, this means the composite score based on all of the domains listed.
+
+- The columns “index_order” and “race_order” refer to the order of each state from 1 to 50. 
+
+This report uses the terms “rank” and “order” in alignment with these descriptions.
+
+## Reading in the data, cleaning, and briefly exploring
+
+First, I install and load packages:
+
+```{r}
+# install.packages("openxlsx")
+# install.packages("purrr")
+# install.packages("ggplot2")
+
+library(purrr)
+library(openxlsx)
+library(tidyverse)
+library(httr)
+library(readr)
+library(dplyr)
+library(stringr)
+library(ggplot2)
+```
+
+Next, I read in the 2025 US data in the .xlsx format provided by OBI [@indexresources], save a copy of the raw data in a new folder, and write a new CSV to manipulate in a separate folder.
+
+```{r}
+#| echo: false
+
+# Read in the data
+
+US_data <- read.xlsx("https://belonging.berkeley.edu/sites/default/files/2025-10/us_Index_2025.xlsx")
+```
+
+```{r}
+#| echo: false
+
+# Make a new folder to save a copy of the raw data in
+
+new_folder <- "raw-data-data-story"
+dir.create(new_folder, showWarnings = FALSE)
+```
+
+```{r}
+#| echo: false
+
+# Create the full file path based on the folder path and the file name for the raw data
+
+folder_path <- "raw-data-data-story"
+file_name <- "raw_us_index_2025_data_story.csv"
+full_path <- file.path(folder_path, file_name)
+```
+
+```{r}
+#| echo: false
+
+# Write the csv
+
+write.csv(US_data, file = full_path, row.names = FALSE)
+```
+
+```{r}
+#| echo: false
+
+# Make a new folder for the new copy of the data we'll manipulate
+
+new_folder <- "data-story-data"
+dir.create(new_folder, showWarnings = FALSE)
+```
+
+```{r}
+#| echo: false
+
+# Set the file paths for both source and destination
+
+source_file <- file.path("raw-data-data-story", "raw_us_index_2025_data_story.csv")
+dest_file <- file.path(new_folder, "data_story_us_index_2025.csv")
+```
+
+```{r}
+#| echo: false
+
+# Read the CSV from the source destination (i.e., the raw dataset)
+
+data_story_US_data <- read.csv(source_file)
+```
+
+```{r}
+#| echo: false
+
+# Write a copy
+
+write.csv(data_story_US_data, dest_file, row.names = FALSE)
+```
+
+Now I look at the summary statistics for the for the overall Inclusiveness Index rank and Race rank:
+
+```{r}
+summary(data_story_US_data$index_rank)
+summary(data_story_US_data$race_rank)
+```
+
+A table shows that the states were split into five equal categories for the Overall Inclusiveness Index rankings:
+
+```{r}
+table(data_story_US_data$ranking_text)
+```
+
+Next, I check for missing data. Since our columns of interest, the Overall Inclusiveness Index order and the Race order, range from 1 to 50 for each state, there will be no missing data in this column. However, I check for NA values in the four columns that determine the Race ranking. As described above, the values in these columns measure the ratio of state legislators who are people of color to the percentage of the population of people of color, the ratio of per capita income of people of color to that of white people, the ratio of incarcerated Black and Latino people to all incarcerated people, and race-based hate crimes per 100,000 people.
+
+To do this, I build an object for the columns of interest and then check for NA values, finding none.
+
+```{r}
+columns_of_interest <- c("per_leg_cor", "ratio_percap_income", "black_latino_incar_ratio", "race_hc_rate")
+has_NA_selected <- sapply(data_story_US_data[columns_of_interest], function(x) anyNA(x))
+names(has_NA_selected) <- columns_of_interest
+has_NA_selected
+```
+
+# Analysis
+
+## Plotting all the data
+
+First, I make a scatterplot showing the data for all 50 states including a line of best fit with a LOESS curve.
+
+```{r}
+ggplot(
+  data_story_US_data %>% filter(!is.na(index_order) & !is.na(race_order)),
+  aes(x = index_order, y = race_order)
+) +
+  geom_point(alpha = 0.6, color = "steelblue", size = 2) +
+  geom_smooth(method = "loess", color = "red", se = FALSE) +  # Loess curve
+  labs(
+    title = "Overall Inclusiveness Index Order vs. Race order",
+    x = "Overall Inclusiveness Index Order",
+    y = "Race Order"
+  ) +
+  theme_minimal()
+```
+
+The line of best fit, which shows the relationship between between the Overall Inclusiveness Index order and the Race order for the states, shows a bit of escalation as states get more inclusive, a plateau around the middle, then a dip around the 40s, then a rise for the most inclusive states. Exploratory analysis broke the data into quartiles to assess the relationship but found no meaningful relationship.
+
+## Understanding regional variation
+
+Now, I break down the data by region within the US to see if there are any similarities or differences in the relationship across regions. To do this I construct a new column and assign a region to each state.
+
+I group states into the following regions based on the US Census Bureau's Regions and Divisions [@census]:
+
+- Northeast - New England: Connecticut, Maine, Massachusetts, New Hampshire, Rhode Island, Vermont
+
+- Northeast - Middle Atlantic: New Jersey, New York, Pennsylvania
+
+- Midwest - East North Central: Illinois, Indiana, Michigan, Ohio, Wisconsin
+
+- Midwest - West North Central: Iowa, Kansas, Minnesota, Missouri, Nebraska, North Dakota, South Dakota
+
+- South - South Atlantic: Delaware, Florida, Georgia, Maryland, North Carolina, South Carolina, Virginia, West Virginia
+
+- South - East South Central: Alabama, Kentucky, Mississippi, Tennessee
+
+- South - West South Central: Arkansas, Louisiana, Oklahoma, Texas
+
+- West - Mountain: Arizona, Colorado, Idaho, Montana, Nevada, New Mexico, Utah, Wyoming
+
+- West - Pacific: Alaska, California, Hawaii, Oregon, Washington
+
+I use these finer-grained Divisions (e.g., West - Pacific) rather than the top-level Regions (e.g., West) because I sense from both personal and professional experience as well as the literature that regional differences operate at a smaller scale than simply Northeast, Midwest, South, and West.
+
+Now I construct a new column using a lookup table. First, I create the table:
+
+```{r}
+state_to_region_group <- list(
+  "Connecticut"      = "Northeast - New England",
+  "Maine"            = "Northeast - New England",
+  "Massachusetts"    = "Northeast - New England",
+  "New Hampshire"    = "Northeast - New England",
+  "Rhode Island"     = "Northeast - New England",
+  "Vermont"          = "Northeast - New England",
+  "New Jersey"       = "Northeast - Middle Atlantic",
+  "New York"         = "Northeast - Middle Atlantic",
+  "Pennsylvania"     = "Northeast - Middle Atlantic",
+  "Illinois"         = "Midwest - East North Central",
+  "Indiana"          = "Midwest - East North Central",
+  "Michigan"         = "Midwest - East North Central",
+  "Ohio"             = "Midwest - East North Central",
+  "Wisconsin"        = "Midwest - East North Central",
+  "Iowa"             = "Midwest - West North Central",
+  "Kansas"           = "Midwest - West North Central",
+  "Minnesota"        = "Midwest - West North Central",
+  "Missouri"         = "Midwest - West North Central",
+  "Nebraska"         = "Midwest - West North Central",
+  "North Dakota"     = "Midwest - West North Central",
+  "South Dakota"     = "Midwest - West North Central",
+  "Delaware"         = "South - South Atlantic",
+  "Florida"          = "South - South Atlantic",
+  "Georgia"          = "South - South Atlantic",
+  "Maryland"         = "South - South Atlantic",
+  "North Carolina"   = "South - South Atlantic",
+  "South Carolina"   = "South - South Atlantic",
+  "Virginia"         = "South - South Atlantic",
+  "West Virginia"    = "South - South Atlantic",
+  "Alabama"          = "South - East South Central",
+  "Kentucky"         = "South - East South Central",
+  "Mississippi"      = "South - East South Central",
+  "Tennessee"        = "South - East South Central",
+  "Arkansas"         = "South - West South Central",
+  "Louisiana"        = "South - West South Central",
+  "Oklahoma"         = "South - West South Central",
+  "Texas"            = "South - West South Central",
+  "Arizona"          = "West - Mountain",
+  "Colorado"         = "West - Mountain",
+  "Idaho"            = "West - Mountain",
+  "Montana"          = "West - Mountain",
+  "Nevada"           = "West - Mountain",
+  "New Mexico"       = "West - Mountain",
+  "Utah"             = "West - Mountain",
+  "Wyoming"          = "West - Mountain",
+  "Alaska"           = "West - Pacific",
+  "California"       = "West - Pacific",
+  "Hawaii"           = "West - Pacific",
+  "Oregon"           = "West - Pacific",
+  "Washington"       = "West - Pacific"
+)
+```
+
+Now, I map the table to a new region column (region_group to denote the more detailed grouping):
+
+```{r}
+
+# Standardize state names for matching
+data_story_US_data$loc_name_std <- str_to_title(trimws(as.character(data_story_US_data$loc_name)))
+
+# Map the table to the column 
+data_story_US_data$region_group <- sapply(
+  data_story_US_data$loc_name_std,
+  function(x) state_to_region_group[[x]]
+)
+```
+
+I also remove some attributes that cause issues when rendering to PDF.
+
+```{r}
+#| echo: false
+# Here I'm getting some issues when rendering to PDF so I've removed some attributes that might cause issues.
+# Remove attributes that might cause issues
+data_story_US_data$region_group <- as.character(data_story_US_data$region_group)
+# Remove rows where after conversion, the value is empty
+data_story_US_data <- data_story_US_data[!is.na(data_story_US_data$region_group) & 
+                                           trimws(as.character(data_story_US_data$region_group)) != "", ]
+```
+
+Now, I plot each region separately and assess the relationship with linear trend lines. In this case, I use linear trend lines rather than LOESS curves because there are too few data points in each region for LOESS to work well:
+
+```{r, fig.asp=2}
+ggplot(data_story_US_data, aes(x = index_order, y = race_order, color = as.factor(region_group))) +
+  geom_point(size = 2, alpha = 0.7) +
+  geom_smooth(method = "lm", se = FALSE, span = 0.75, color = "red", linetype = "dashed") +
+  facet_wrap(~ region_group, ncol = 2, scales = "free") +
+  theme_minimal() +
+  labs(
+    title = "Overall Inclusiveness Index Order vs. Race Order by Region",
+    x = "Overall Inclusiveness Index Order",
+    y = "Race Order"
+  ) +
+  theme(legend.position = "none") 
+```
+
+*Note: R Quarto inserts a blank facet labeled "NULL" into the middle of these nine facets. This is a known issue with ggplot2 but does not denote any null values in the dataset. All data is plotted properly despite the additional blank facet inserted in the middle.*
+
+# Discussion and conclusions
+
+The dataset indeed shows some variation across regions. Most regions show a relatively direct relationship between Overall Inclusiveness Index orders and Race orders. This suggests that progress on racial inclusion proceeds at roughly the same rate as overall progress on inclusion. 
+
+Two regions see negative relationships: the Midwest - West North Central region (which includes Iowa, Kansas, Minnesota, Missouri, Nebraska, North Dakota, and South Dakota) and the South - West South Central region (which includes Arkansas, Louisiana, Oklahoma, and Texas). This suggests that progress on racial inclusion proceeds at a slower rate than overall progress on inclusion.
+
+In addition, the line for the Midwest − East North Central (which includes Illinois, Indiana, Michigan, Ohio, and Wisconsin) is flat, suggesting no linear relationship.
+
+This analysis has several important limitations. First, the OBI rankings are constructed from a particular set of variables attempting to quantify racial inequalities, but there are an infinite number of ways to construct such a ranking. OBI includes indicators related to political representation, income, incarceration, and hate crimes, but different metrics could be used for each of these indicators, and other topics could have been chosen, such as disparities in housing and homeownership or education, for example. 
+
+Second, the classification of states into Divisions by the US Census Bureau still groups together some states with vastly different characteristics. For example, the West - Pacific Division includes the West Coast states plus Hawaii and Alaska, which have very different histories, climates, and political systems than the mainland US. We see this in the data, too: Hawaii is consistently ordered first on the Race ranking, due in part to its political representation indicator. 
+
+However, this analysis still produces a result of interest that provides a basis for further study.
+
+# References
